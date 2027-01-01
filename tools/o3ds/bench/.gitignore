@@ -6,4 +6,3 @@ __pycache__/
 /reference-*.csv
 /host/suite-*.csv
 /host/reference-*.csv
-relay-events.log

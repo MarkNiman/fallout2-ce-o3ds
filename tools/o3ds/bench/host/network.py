@@ -1,4 +1,4 @@
-"""PC peer for the Old 3DS benchmark. Example: py -3 network.py 192.168.1.37"""
+"""PC peer for the Old 3DS benchmark. Example: py -3 network.py 192.0.2.10"""
 import argparse
 import csv
 import ipaddress

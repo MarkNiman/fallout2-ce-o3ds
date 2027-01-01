@@ -57,7 +57,7 @@ Open FTPD on 3DS and keep it open; phone and console must be on the same trusted
 Wi-Fi. Substitute the current IP shown by FTPD (example from this console):
 
 ```sh
-python tools/o3ds/console.py --host 192.168.1.37 stage /path/to/fallout2-o3ds-test.cia
+python tools/o3ds/console.py --host 192.0.2.10 stage /path/to/fallout2-o3ds-test.cia
 ```
 
 The tool checks the local SHA-256 and file header, transfers to /cias/*.part,
@@ -80,20 +80,20 @@ these tools; they only manipulate the specified SD paths.
 Enable markers with the game closed and FTPD open:
 
 ```sh
-python tools/o3ds/console.py --host 192.168.1.37 profiles enable
-python tools/o3ds/console.py --host 192.168.1.37 audio-mode legacy
+python tools/o3ds/console.py --host 192.0.2.10 profiles enable
+python tools/o3ds/console.py --host 192.0.2.10 audio-mode legacy
 # Or select fast to remove the legacy audio compatibility marker.
-python tools/o3ds/console.py --host 192.168.1.37 audio-mode fast
+python tools/o3ds/console.py --host 192.0.2.10 audio-mode fast
 ```
 
 Run a reproducible scenario, exit the game normally, re-open FTPD, collect:
 
 ```sh
-python tools/o3ds/console.py --host 192.168.1.37 collect o3ds-profiles/baseline
+python tools/o3ds/console.py --host 192.0.2.10 collect o3ds-profiles/baseline
 python tools/o3ds/profile-report.py o3ds-profiles/baseline
 # After the candidate run, collect into a new directory and compare:
 python tools/o3ds/profile-report.py o3ds-profiles/baseline o3ds-profiles/candidate
-python tools/o3ds/console.py --host 192.168.1.37 profiles disable
+python tools/o3ds/console.py --host 192.0.2.10 profiles disable
 ```
 
 Collect only known profile CSV filenames; saves and other files are excluded.

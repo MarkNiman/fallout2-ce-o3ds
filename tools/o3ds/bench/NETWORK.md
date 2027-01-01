@@ -8,11 +8,11 @@ IPv4 address shown on the console in place of the example. From the
 repository root in PowerShell, within 90 seconds, run
 
 ```powershell
-py -3 tools/o3ds/bench/host/network.py 192.168.1.37
+py -3 tools/o3ds/bench/host/network.py 192.0.2.10
 ```
 
 The peer uses Python 3.9+ with no external dependencies. In a downloaded
-package, run `py -3 network.py 192.168.1.37` from the directory containing
+package, run `py -3 network.py 192.0.2.10` from the directory containing
 the script. On Linux/macOS replace `py -3` with `python3`. Wait for both
 directions of both protocols to finish. B cancels on the console. Restart
 the Network test before retrying. For a connection failure check the current

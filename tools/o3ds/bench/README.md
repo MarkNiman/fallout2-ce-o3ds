@@ -4,34 +4,31 @@ Standalone Homebrew Launcher benchmark for the original Nintendo 3DS LL/XL
 (SPR-001). It uses libctru and citro2d/3d. No Fallout 2 files, CIA installation
 or firmware changes are needed. Run on real hardware to obtain measurements.
 
-Для проверки скорости загрузки в 3hs см. [Прокси на ПК](RELAY.md).
-Достаточно одного файла `relay.py`, запускать бенчмарк на консоли не нужно.
-
 ## Быстрый старт на Windows
 
 1. Распакуй **o3ds-bench-v0.2** в новую папку и открой в ней PowerShell.
    Нужен Python 3.9+ без дополнительных пакетов. ПК и 3DS должны быть
    в одной доверенной сети. Подставь IP с экрана консоли.
 2. Включи FTPD на 3DS. Для обновления уже установленного приложения выполни
-   `py -3 lab.py update 192.168.1.37`. Старая версия останется в файле
+   `py -3 lab.py update 192.0.2.10`. Старая версия останется в файле
    `previous-*.bak`. При первой установке используй `install` вместо `update`.
    Дождись проверки и закрой FTPD.
 3. Открой **Homebrew Launcher → Old 3DS Lab v0.2 → Auto Wi-Fi suite**.
    Нажми **A** один раз. Когда увидишь `Wait`, в течение 90 секунд запусти
-   на ПК `py -3 suite.py 192.168.1.37`. Для короткой проверки добавь `--quick`.
+   на ПК `py -3 suite.py 192.0.2.10`. Для короткой проверки добавь `--quick`.
 4. Оставь крышку открытой. Между замерами кнопки нажимать не нужно.
    Для отмены нажми **B** на консоли или **Ctrl+C** на ПК. Дождись сохранения.
    CSV сохраняются сразу на ПК. Файл `suite-*.csv` содержит шаги UDP,
    а `reference-*.csv` появляется, если включён контрольный прогон.
 5. Если нужны ещё и JSON, выйди из приложения, включи FTPD и выполни
-   `py -3 lab.py fetch 192.168.1.37`. Закрой FTPD. Команда `py -3 summary.py`
+   `py -3 lab.py fetch 192.0.2.10`. Закрой FTPD. Команда `py -3 summary.py`
    сводит общие метрики из папки `results`.
 
 [Подробности автоматической серии и расшифровка CSV](SUITE-PC.md).
-Команда `py -3 udp_steps.py 192.168.1.37` теперь выполняет четыре прежние
+Команда `py -3 udp_steps.py 192.0.2.10` теперь выполняет четыре прежние
 скорости с двумя способами приёма за одно подключение к **Auto Wi-Fi suite**.
 Для одиночного замера в режиме **Network TCP + UDP** или **Network + CPU estimate**
-по-прежнему используй `py -3 network.py 192.168.1.37`.
+по-прежнему используй `py -3 network.py 192.0.2.10`.
 
 ## Operation and interpretation
 

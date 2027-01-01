@@ -12,7 +12,7 @@ Extract the new ZIP into a fresh directory. In PowerShell in that directory
 run
 
 ```powershell
-py -3 lab.py update 192.168.1.37
+py -3 lab.py update 192.0.2.10
 ```
 
 Use `update` only for the existing `/3ds/o3ds-bench/o3ds-bench.3dsx`.
@@ -36,7 +36,7 @@ exists, preserve both files until you have checked which build is active.
 For an empty destination, run
 
 ```powershell
-py -3 lab.py install 192.168.1.37
+py -3 lab.py install 192.0.2.10
 ```
 
 The script checks the header of the adjacent `o3ds-bench.3dsx` and its
@@ -60,7 +60,7 @@ Run `suite.py` for automatic measurements or `network.py` for a single
 After the report is saved, exit to the HOME Menu, open FTPD again and run
 
 ```powershell
-py -3 lab.py fetch 192.168.1.37
+py -3 lab.py fetch 192.0.2.10
 py -3 summary.py
 ```
 
