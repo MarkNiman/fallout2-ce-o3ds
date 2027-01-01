@@ -79,8 +79,9 @@ const char *suite_session(int tcp, const struct sockaddr_in *local, const struct
     uint32_t magic;
     if (!net_read(tcp, &magic, sizeof magic, 5) || ntohl(magic) != SUITE_MAGIC)
         return "Use suite.py for Auto Wi-Fi";
-    char build[40] = BENCH_BUILD;
-    if (!send_word(tcp, SUITE_MAGIC) || !net_write(tcp, build, sizeof build))
+    // A full git SHA needs a terminator in C. The protocol carries exactly 40 bytes.
+    const char build[41] = BENCH_BUILD;
+    if (!send_word(tcp, SUITE_MAGIC) || !net_write(tcp, build, sizeof build - 1))
         return "Cannot send build info";
 
     unsigned refs = 0, count = 0, skipped = 0, rejected = 0;
