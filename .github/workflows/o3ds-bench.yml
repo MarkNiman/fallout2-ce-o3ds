@@ -1,0 +1,68 @@
+name: Old 3DS hardware benchmark
+
+on:
+  push:
+    branches: ['o3ds/**']
+    paths:
+      - 'tools/o3ds/bench/**'
+      - '.github/workflows/o3ds-bench.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run host checks
+        run: bash tools/o3ds/bench/test-host.sh
+      - name: Build standalone 3DSX with devkitARM
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src/tools/o3ds/bench \
+            devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5 make BUILD_ID="$GITHUB_SHA"
+      - name: Package console app, LAN peer and documentation
+        working-directory: tools/o3ds/bench
+        run: |
+          mkdir -p package
+          cp build/o3ds-bench.3dsx host/*.py *.md package/
+          cd package
+          test "$(head -c4 o3ds-bench.3dsx)" = 3DSX
+          echo "$GITHUB_SHA" > BUILD.txt
+          sha256sum *.3dsx *.py *.md BUILD.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          python3 -B -c 'import lab, pathlib; lab.check_lab(lab.binary(pathlib.Path.cwd()))'
+          python3 -B network.py --help
+          python3 -B suite.py --help
+          python3 -B udp_steps.py --help
+          python3 -B relay.py --help
+          python3 -B summary.py --help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: o3ds-bench-v0.2
+          path: tools/o3ds/bench/package/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: o3ds-bench-debug
+          path: tools/o3ds/bench/build/o3ds-bench.elf
+          if-no-files-found: error
+
+  relay-windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run proxy tests on Windows
+        working-directory: tools/o3ds/bench
+        shell: powershell
+        run: |
+          python -B host/relay.py --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tests -p "test_relay*.py" -v

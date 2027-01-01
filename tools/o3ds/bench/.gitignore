@@ -1,0 +1,9 @@
+/build/
+/results/
+/package/
+__pycache__/
+/suite-*.csv
+/reference-*.csv
+/host/suite-*.csv
+/host/reference-*.csv
+relay-events.log
