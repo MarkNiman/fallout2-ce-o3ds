@@ -4,6 +4,9 @@ Standalone Homebrew Launcher benchmark for the original Nintendo 3DS LL/XL
 (SPR-001). It uses libctru and citro2d/3d. No Fallout 2 files, CIA installation
 or firmware changes are needed. Run on real hardware to obtain measurements.
 
+Для проверки скорости загрузки в 3hs см. [Прокси на ПК](RELAY.md).
+Достаточно одного файла `relay.py`, запускать бенчмарк на консоли не нужно.
+
 ## Быстрый старт на Windows
 
 1. Распакуй **o3ds-bench-v0.2** в новую папку и открой в ней PowerShell.
