@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include "suite.h"
 
 typedef struct {
     char key[48], unit[20];
@@ -22,6 +23,8 @@ typedef struct {
     Metric metrics[80];
     char errors[12][128];
     PowerSample power[128];
+    unsigned trial_count;
+    SuiteTrial trials[SUITE_LIMIT];
 } Report;
 
 bool add_metric(Report *r, const char *key, double value, const char *unit);

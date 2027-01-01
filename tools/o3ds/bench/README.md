@@ -1,4 +1,4 @@
-# Old 3DS Lab
+# Old 3DS Lab v0.2
 
 Standalone Homebrew Launcher benchmark for the original Nintendo 3DS LL/XL
 (SPR-001). It uses libctru and citro2d/3d. No Fallout 2 files, CIA installation
@@ -6,28 +6,29 @@ or firmware changes are needed. Run on real hardware to obtain measurements.
 
 ## Быстрый старт на Windows
 
-1. Распакуй архив **o3ds-bench** из GitHub Actions. Открой PowerShell в
-   папке с `lab.py`. Нужен Python 3.9 или новее без дополнительных пакетов.
-   В командах замени пример адреса на текущий IP консоли.
-2. Запусти FTPD на консоли в домашней сети. При порте 5000 выполни
-   `py -3 lab.py install 192.168.1.37`. Дождись проверки файла и закрой FTPD.
-   Если программа уже есть, скрипт остановится. Для установки с карты
-   скопируй `o3ds-bench.3dsx` в `/3ds/o3ds-bench/`.
-3. Открой **Homebrew Launcher → Old 3DS Lab**. Выбери крестовиной
-   **Network TCP + UDP** и нажми **A**. Пока консоль ждёт, в течение
-   90 секунд запусти на ПК `py -3 network.py 192.168.1.37`.
-   После завершения вернись в меню кнопкой **A**. Повтори три раза.
-4. Для сравнения запусти **Network + CPU estimate** с той же командой.
-   **Local suite** проверяет процессор, память, SD и стереорендеринг
-   без подключения к ПК. Для стерео приподними ползунок 3D до комфортного уровня.
-5. После сохранения выйди кнопкой **START**, снова открой FTPD и выполни
-   `py -3 lab.py fetch 192.168.1.37`. Закрой FTPD. Команда
-   `py -3 summary.py` выведет медианы. Исходные отчёты лежат в `results`.
+1. Распакуй **o3ds-bench-v0.2** в новую папку и открой в ней PowerShell.
+   Нужен Python 3.9+ без дополнительных пакетов. ПК и 3DS должны быть
+   в одной доверенной сети. Подставь IP с экрана консоли.
+2. Включи FTPD на 3DS. Для обновления уже установленного приложения выполни
+   `py -3 lab.py update 192.168.1.37`. Старая версия останется в файле
+   `previous-*.bak`. При первой установке используй `install` вместо `update`.
+   Дождись проверки и закрой FTPD.
+3. Открой **Homebrew Launcher → Old 3DS Lab v0.2 → Auto Wi-Fi suite**.
+   Нажми **A** один раз. Когда увидишь `Wait`, в течение 90 секунд запусти
+   на ПК `py -3 suite.py 192.168.1.37`. Для короткой проверки добавь `--quick`.
+4. Оставь крышку открытой. Между замерами кнопки нажимать не нужно.
+   Для отмены нажми **B** на консоли или **Ctrl+C** на ПК. Дождись сохранения.
+   CSV сохраняются сразу на ПК. Файл `suite-*.csv` содержит шаги UDP,
+   а `reference-*.csv` появляется, если включён контрольный прогон.
+5. Если нужны ещё и JSON, выйди из приложения, включи FTPD и выполни
+   `py -3 lab.py fetch 192.168.1.37`. Закрой FTPD. Команда `py -3 summary.py`
+   сводит общие метрики из папки `results`.
 
-Чтобы сопоставить тест с замерами FTPD через `/devZero`, сравнивай
-`tcp_rx` со скоростью загрузки на консоль, а `tcp_tx` со скачиванием с неё.
-Для КиБ/с раздели байты в секунду на 1024. Оба теста исключают скорость SD.
-Расхождение само по себе не выявляет единственную причину ограничения.
+[Подробности автоматической серии и расшифровка CSV](SUITE-PC.md).
+Команда `py -3 udp_steps.py 192.168.1.37` теперь выполняет четыре прежние
+скорости с двумя способами приёма за одно подключение к **Auto Wi-Fi suite**.
+Для одиночного замера в режиме **Network TCP + UDP** или **Network + CPU estimate**
+по-прежнему используй `py -3 network.py 192.168.1.37`.
 
 ## Operation and interpretation
 
@@ -38,6 +39,7 @@ for [installation and retrieval](TRANSFER.md) and the [network peer](NETWORK.md)
 
 | Mode | Work |
 | --- | --- |
+| Auto Wi-Fi suite | [Automated PC-driven reference and UDP series](SUITE-PC.md). |
 | Local suite | Runs CPU, memory, verified SD and graphics in sequence. |
 | ARM11 | Dependent integer and float loops. |
 | Memory copy | 4 KiB and 1 MiB copy sizes, application region size and free linear heap. |
@@ -85,6 +87,6 @@ docker run --rm -v "$PWD:/src" -w /src/tools/o3ds/bench \
 ```
 
 The output is `tools/o3ds/bench/build/o3ds-bench.3dsx`. CI packages the
-app with its Python tools in **o3ds-bench** and symbols in **o3ds-bench-debug**.
+app with its Python tools in **o3ds-bench-v0.2** and symbols in **o3ds-bench-debug**.
 For a checkout, scripts are under `tools/o3ds/bench/host/`. In the ZIP they
 are at the top level. Use the matching build and scripts together.

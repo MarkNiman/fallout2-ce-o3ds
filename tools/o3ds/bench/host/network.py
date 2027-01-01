@@ -1,5 +1,6 @@
 """PC peer for the Old 3DS benchmark. Example: py -3 network.py 192.168.1.37"""
 import argparse
+import csv
 import ipaddress
 import secrets
 import select
@@ -84,7 +85,7 @@ def receive_udp(tcp, udp, cookie, packets):
     return len(seen), max(1, round((last - start) * 1e6)), sent_us
 
 
-def measure(address, port=34567):
+def _transfer(tcp, udp, cookie):
     result = {}
 
     def report(key, value, unit="B/s"):
@@ -98,6 +99,39 @@ def measure(address, port=34567):
         report(key + "_loss", 100.0 * (packets - count) / packets, "%")
         report(key + "_offer", packets * (PACKET - 8) * 1e6 / sent_us)
 
+    size, packets = read(tcp), read(tcp)
+    if (size, packets) not in ((4 * 1024**2, 3072), (256 * 1024, 160)):
+        raise ValueError("unexpected test sizes")
+
+    print("rx = PC -> 3DS, tx = 3DS -> PC", flush=True)
+    tcp.settimeout(60)
+    tcp.sendall(bytes(size))
+    us = read(tcp, 65)
+    if not 0 < us <= 70000000:
+        raise ValueError("invalid TCP report")
+    report("tcp_rx", size * 1e6 / us)
+    start = clock()
+    send(tcp, READY)
+    exact(tcp, size, start + 65)
+    us = duration(start)
+    send(tcp, us)
+    report("tcp_tx", size * 1e6 / us)
+
+    expect_ready(tcp)
+    sent_us = send_udp(udp, cookie, packets)
+    send(tcp, sent_us)
+    count, us = read(tcp), read(tcp)
+    udp_result("udp_rx", count, us, sent_us)
+    if not count:
+        raise ConnectionError("no UDP received by 3DS")
+    count, us, sent_us = receive_udp(tcp, udp, cookie, packets)
+    send(tcp, count, us)
+    udp_result("udp_tx", count, us, sent_us)
+    expect_ready(tcp)
+    return result
+
+
+def measure(address, port=34567):
     cookie = secrets.randbits(32)
     with socket.create_connection((address, port), timeout=5) as tcp, \
             socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
@@ -105,36 +139,27 @@ def measure(address, port=34567):
         udp.bind(tcp.getsockname())
         udp.connect(tcp.getpeername())
         send(tcp, MAGIC, cookie)
-        size, packets = read(tcp), read(tcp)
-        if (size, packets) not in ((4 * 1024**2, 3072), (256 * 1024, 160)):
-            raise ValueError("unexpected test sizes")
+        return _transfer(tcp, udp, cookie)
 
-        print("rx = PC -> 3DS, tx = 3DS -> PC", flush=True)
-        tcp.settimeout(60)
-        tcp.sendall(bytes(size))
-        us = read(tcp, 65)
-        if not 0 < us <= 70000000:
-            raise ValueError("invalid TCP report")
-        report("tcp_rx", size * 1e6 / us)
-        start = clock()
-        send(tcp, READY)
-        exact(tcp, size, start + 65)
-        us = duration(start)
-        send(tcp, us)
-        report("tcp_tx", size * 1e6 / us)
 
-        expect_ready(tcp)
-        sent_us = send_udp(udp, cookie, packets)
-        send(tcp, sent_us)
-        count, us = read(tcp), read(tcp)
-        udp_result("udp_rx", count, us, sent_us)
-        if not count:
-            raise ConnectionError("no UDP received by 3DS")
-        count, us, sent_us = receive_udp(tcp, udp, cookie, packets)
-        send(tcp, count, us)
-        udp_result("udp_tx", count, us, sent_us)
-        expect_ready(tcp)
-    return result
+def run_reference(tcp, udp, baseline, out, build, cookies, stamp):
+    """v0.1 bidirectional checks inside one v0.2 session."""
+    path = out / ("reference-" + stamp + ".csv")
+    print("TCP + UDP baseline:", path.resolve(), flush=True)
+    with path.open("x", encoding="utf-8-sig", newline="") as f:
+        for index in range(1, baseline + 1):
+            cookie = secrets.randbits(32)
+            while not cookie or cookie in cookies:
+                cookie = secrets.randbits(32)
+            cookies.add(cookie)
+            print(f"Reference {index}/{baseline}", flush=True)
+            send(tcp, cookie, 0, PACKET, 1, 0, 0, 1000)
+            row = dict(build=build, run=index, **_transfer(tcp, udp, cookie))
+            if index == 1:
+                writer = csv.DictWriter(f, fieldnames=list(row))
+                writer.writeheader()
+            writer.writerow(row)
+            f.flush()
 
 
 if __name__ == "__main__":

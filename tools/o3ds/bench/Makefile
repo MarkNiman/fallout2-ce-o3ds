@@ -25,7 +25,7 @@ $(OUT).elf: FORCE $(SOURCES) $(wildcard include/*.h) Makefile | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SOURCES) $(LDFLAGS) $(LDLIBS) -o $@
 
 $(OUT).smdh: Makefile | build
-	$(TOOLS)/smdhtool --create "Old 3DS Lab" "CPU RAM SD stereo Wi-Fi and battery" "O3DS port team" $(CTRU)/default_icon.png $@
+	$(TOOLS)/smdhtool --create "Old 3DS Lab v0.2" "CPU RAM SD stereo Wi-Fi and battery" "O3DS port team" $(CTRU)/default_icon.png $@
 
 $(OUT).3dsx: $(OUT).elf $(OUT).smdh
 	$(TOOLS)/3dsxtool $< $@ --smdh=$(OUT).smdh

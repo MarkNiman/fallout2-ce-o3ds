@@ -1,5 +1,7 @@
 # Bidirectional LAN benchmark
 
+For one-button runs with multiple trials see [Auto Wi-Fi suite](SUITE-PC.md). This page describes the single-run modes and the reference workloads.
+
 On a trusted private network, connect the PC and 3DS to the same LAN.
 Close FTPD and start **Network** in the benchmark. On the PC, use the
 IPv4 address shown on the console in place of the example. From the

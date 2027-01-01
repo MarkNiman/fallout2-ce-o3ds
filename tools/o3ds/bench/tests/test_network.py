@@ -21,6 +21,8 @@ SHIM = r"""
 #include <signal.h>
 #include "bench.h"
 #include "network.h"
+#include "suite.h"
+void bench_trial(const SuiteTrial *t) { (void)t; }
 double bench_now(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -45,6 +47,7 @@ class NetworkTest(unittest.TestCase):
         subprocess.run([os.environ.get("HOST_CC", "cc"), "-std=c11", "-O2", "-Wall",
                         "-Wextra", "-Werror", "-DBENCH_HOST", "-D_POSIX_C_SOURCE=200809L",
                         "-I", str(ROOT / "include"), str(ROOT / "source/network.c"),
+                        "-pthread", str(ROOT / "source/suite.c"), str(ROOT / "source/rxengine.c"),
                         "-x", "c", "-", "-o", str(cls.server)], input=SHIM, text=True, check=True)
 
     def start(self, abort=False):

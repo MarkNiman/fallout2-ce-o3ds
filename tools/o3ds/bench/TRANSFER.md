@@ -6,7 +6,34 @@ and Homebrew Launcher before opening FTPD from the HOME Menu. Keep the lid
 open, check that FTPD shows port 5000, and replace the example address below
 with the console's current private IPv4 address.
 
-In PowerShell, from the extracted package directory, run
+## Upgrade a working copy
+
+Extract the new ZIP into a fresh directory. In PowerShell in that directory
+run
+
+```powershell
+py -3 lab.py update 192.168.1.37
+```
+
+Use `update` only for the existing `/3ds/o3ds-bench/o3ds-bench.3dsx`.
+The helper reads the installed file and recognizes the original build
+40988629 by SHA-256, or another build by its embedded Old 3DS Lab title.
+This check prevents accidental replacement of unrelated programs. A title
+does not prove who built the binary. Both files must fit within 8 MiB each.
+Identical copies are left alone.
+
+After uploading and checking the new file, the helper verifies that the
+installed file is unchanged, moves it to `previous-<token>.bak`, activates
+the new copy and reads it back. Keep the backup until the new build works.
+Reports stay in place. If activation fails and the target is empty, the
+helper attempts to restore the verified backup. If the connection drops,
+reconnect and inspect the printed names before retrying. If the app is
+missing, rename the matching backup to `o3ds-bench.3dsx`. If the app
+exists, preserve both files until you have checked which build is active.
+
+## First installation
+
+For an empty destination, run
 
 ```powershell
 py -3 lab.py install 192.168.1.37
@@ -20,13 +47,16 @@ arguments from the repository root after building. The script also searches
 
 Only `/3ds/o3ds-bench/` is used on the SD card. The installer uploads a
 unique `stage-*.part`, reads it back, checks every byte and renames it to
-`o3ds-bench.3dsx`. It refuses an existing target. Move an old benchmark binary
-aside manually before upgrading. Avoid simultaneous FTP clients because
+`o3ds-bench.3dsx`. It refuses an existing target. Use `update` for upgrades.
+Avoid simultaneous FTP clients during either operation because
 FTP has no atomic rename-if-absent guarantee. An interrupted upload may
 leave the named staging file for manual inspection.
 
+## Collect reports
+
 Close FTPD, start the benchmark via Homebrew Launcher and complete a run.
-For [Network](NETWORK.md), use `network.py` while the test is listening.
+Run `suite.py` for automatic measurements or `network.py` for a single
+[Network](NETWORK.md) session while the selected test is listening.
 After the report is saved, exit to the HOME Menu, open FTPD again and run
 
 ```powershell

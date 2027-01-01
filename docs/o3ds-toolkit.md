@@ -10,6 +10,8 @@ Use a legally obtained copy of Fallout 2. The existing port's license applies.
 SDL2. Use it on the target LL/XL for CPU, memory, SD, PICA200 stereo,
 network and battery measurements. The separate **Old 3DS hardware benchmark**
 workflow produces the Homebrew Launcher app and the Python tools for Windows.
+The [v0.2 automated Wi-Fi suite](../tools/o3ds/bench/SUITE-PC.md) runs
+control transfers and paired UDP trials with one start on the console.
 Use the game's own traces to validate optimization decisions.
 
 ## Build and test

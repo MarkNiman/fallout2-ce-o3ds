@@ -102,7 +102,38 @@ static void write_json(FILE *f, const Report *r)
         fputs(p->charging < 0 ? "null" : p->charging ? "true" : "false", f);
         fputc('}', f);
     }
-    fputs("\n]}\n", f);
+    fputs("\n]", f);
+    if (r->trial_count) {
+        // Columnar layout keeps the maximum 240-trial document below the
+        // FTP helper's 128 KiB limit without SD writes during measurement.
+        const char *columns[] = {
+            "packets", "size", "batch", "threaded", "requested_bytes", "pps", "skipped",
+            "received", "elapsed_us", "poll_calls", "poll_us", "recv_calls", "recv_us",
+            "duplicates", "reordered", "invalid", "loss_runs", "longest_loss",
+            "max_batch", "max_gap_us", "sent_us", "buf_status", "actual_buf_bytes"
+        };
+        _Static_assert(CAPACITY(columns) == SUITE_STATS + 7, "suite columns");
+        fputs(",\"trial_fields\":[", f);
+        for (unsigned i = 0; i < CAPACITY(columns); ++i) {
+            if (i) fputc(',', f);
+            string(f, columns[i]);
+        }
+        fputs("],\"trials\":[\n", f);
+        for (unsigned i = 0; i < r->trial_count; ++i) {
+            const SuiteTrial *t = &r->trials[i];
+            if (i) fputs(",\n", f);
+            fprintf(f, "[%lu,%lu,%lu,%lu,%lu,%lu,%d", (unsigned long)t->packets,
+                    (unsigned long)t->size, (unsigned long)t->batch, (unsigned long)t->threaded,
+                    (unsigned long)t->requested_bytes, (unsigned long)t->pps, t->skipped);
+            for (unsigned j = 0; j < SUITE_STATS; ++j) {
+                if (t->skipped) fputs(",null", f);
+                else fprintf(f, ",%lu", (unsigned long)t->stats[j]);
+            }
+            fputc(']', f);
+        }
+        fputc(']', f);
+    }
+    fputs("}\n", f);
 }
 
 bool save_report(const Report *r, const char *directory, unsigned long long id,

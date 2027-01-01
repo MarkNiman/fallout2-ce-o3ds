@@ -1,6 +1,7 @@
 // One explicitly requested benchmark session on a trusted LAN. No file I/O.
 #include "network.h"
 #include "bench.h"
+#include "suite_io.h"
 
 #include <stddef.h>
 #include <sys/types.h>
@@ -38,6 +39,19 @@ enum {
 static unsigned char block[16384];
 static double next_check;
 static bool cancelled;
+
+static unsigned reference_id;
+
+static void net_metric(const char *key, double value, const char *unit)
+{
+    if (!reference_id) {
+        bench_metric(key, value, unit);
+        return;
+    }
+    char field[48];
+    snprintf(field, sizeof field, "ref%u.%s", reference_id, key);
+    bench_metric(field, value, unit);
+}
 
 static bool active(double end)
 {
@@ -84,6 +98,16 @@ static bool stream(int fd, bool tx, void *data, size_t size, double end, double 
     return size == 0;
 }
 
+bool net_read(int fd, void *data, size_t size, unsigned timeout_s)
+{
+    return stream(fd, false, data, size, bench_now() + timeout_s, NULL);
+}
+
+bool net_write(int fd, void *data, size_t size)
+{
+    return stream(fd, true, data, size, bench_now() + 5, NULL);
+}
+
 static bool put(int fd, uint32_t value)
 {
     uint32_t word = htonl(value);
@@ -118,8 +142,8 @@ static bool tcp_test(int fd)
     bench_probe_finish("tcp_rx_busy_est");
     uint32_t us = micros(elapsed);
     if (!us) return false;
-    bench_metric("tcp_rx", TCP_BYTES * 1e6 / us, "B/s");
-    bench_metric("tcp_rx_poll", 100 * wait / elapsed, "%");
+    net_metric("tcp_rx", TCP_BYTES * 1e6 / us, "B/s");
+    net_metric("tcp_rx_poll", 100 * wait / elapsed, "%");
 
     // Do not echo data from the client back to the network.
     memset(block, 0, sizeof(block));
@@ -132,8 +156,8 @@ static bool tcp_test(int fd)
     elapsed = bench_now() - start;
     bench_probe_finish("tcp_tx_busy_est");
     if (!get(fd, &us, bench_now() + 10) || !us || us > 70000000) return false;
-    bench_metric("tcp_tx", TCP_BYTES * 1e6 / us, "B/s");
-    if (elapsed > 0) bench_metric("tcp_tx_poll", 100 * wait / elapsed, "%");
+    net_metric("tcp_tx", TCP_BYTES * 1e6 / us, "B/s");
+    if (elapsed > 0) net_metric("tcp_tx_poll", 100 * wait / elapsed, "%");
     return true;
 }
 
@@ -143,9 +167,9 @@ static bool udp_results(bool tx, uint32_t count, uint32_t recv_us, uint32_t sent
     if (count > PACKETS || !recv_us || !sent_us ||
         recv_us > 30000000 || sent_us > 30000000) return false;
     const double scale = (PACKET - 8) * 1e6;
-    bench_metric(tx ? "udp_tx" : "udp_rx", count * scale / recv_us, "B/s");
-    bench_metric(tx ? "udp_tx_loss" : "udp_rx_loss", 100.0 * (PACKETS - count) / PACKETS, "%");
-    bench_metric(tx ? "udp_tx_offer" : "udp_rx_offer", PACKETS * scale / sent_us, "B/s");
+    net_metric(tx ? "udp_tx" : "udp_rx", count * scale / recv_us, "B/s");
+    net_metric(tx ? "udp_tx_loss" : "udp_rx_loss", 100.0 * (PACKETS - count) / PACKETS, "%");
+    net_metric(tx ? "udp_tx_offer" : "udp_rx_offer", PACKETS * scale / sent_us, "B/s");
     return true;
 }
 
@@ -227,7 +251,36 @@ static bool udp_transmit(int tcp, int udp, uint32_t cookie)
         && udp_results(true, count, us, sent_us) && put(tcp, READY);
 }
 
-static void session(struct sockaddr_in local)
+int net_open_udp(const struct sockaddr_in *local, const struct sockaddr_in *peer)
+{
+    int udp = socket(AF_INET, SOCK_DGRAM, 0);
+    if (udp < 0) return -1;
+    if (bind(udp, (const struct sockaddr *)local, sizeof(*local)) < 0 ||
+        connect(udp, (const struct sockaddr *)peer, sizeof(*peer)) < 0 ||
+        fcntl(udp, F_SETFL, O_NONBLOCK) < 0) {
+        close(udp);
+        return -1;
+    }
+    return udp;
+}
+
+bool net_reference(int fd, int udp, uint32_t cookie, unsigned index)
+{
+    reference_id = index;
+    bool success = tcp_test(fd);
+    if (success) {
+        bench_status("Reference UDP: PC -> 3DS");
+        success = udp_receive(fd, udp, cookie);
+    }
+    if (success) {
+        bench_status("Reference UDP: 3DS -> PC");
+        success = udp_transmit(fd, udp, cookie);
+    }
+    reference_id = 0;
+    return success;
+}
+
+static void session(struct sockaddr_in local, bool automatic)
 {
     int listener = socket(AF_INET, SOCK_STREAM, 0);
     int tcp = -1, udp = -1;
@@ -243,8 +296,10 @@ static void session(struct sockaddr_in local)
     socklen_t size = sizeof(local);
     if (getsockname(listener, (struct sockaddr *)&local, &size) < 0) goto done;
 #endif
-    char status[64];
-    snprintf(status, sizeof(status), "Wait: %s:%u (90s)", inet_ntoa(local.sin_addr), (unsigned)ntohs(local.sin_port));
+    char status[100];
+    const char *ip = inet_ntoa(local.sin_addr);
+    snprintf(status, sizeof status, "Wait: %s:%u (90s)\n\nPC: py -3 %s %s", ip,
+             (unsigned)ntohs(local.sin_port), automatic ? "suite.py" : "network.py", ip);
     bench_status(status);
     failure = "No PC within 90s";
     struct sockaddr_in peer = {0};
@@ -255,18 +310,20 @@ static void session(struct sockaddr_in local)
     listener = -1;
     failure = "Handshake failed";
     uint32_t magic, cookie;
-    if (tcp < 0 || fcntl(tcp, F_SETFL, O_NONBLOCK) < 0 ||
-        !get(tcp, &magic, bench_now() + 5) || magic != MAGIC ||
+    if (tcp < 0 || fcntl(tcp, F_SETFL, O_NONBLOCK) < 0) goto done;
+    if (automatic) {
+        failure = suite_session(tcp, &local, &peer);
+        goto done;
+    }
+    if (!get(tcp, &magic, bench_now() + 5) || magic != MAGIC ||
         !get(tcp, &cookie, bench_now() + 5)) goto done;
     failure = "TCP failed or timed out";
     if (!tcp_test(tcp)) goto done;
 
     // The PC binds UDP to the same address and port as its TCP connection.
     failure = "Cannot open UDP";
-    udp = socket(AF_INET, SOCK_DGRAM, 0);
-    if (udp < 0 || bind(udp, (struct sockaddr *)&local, sizeof(local)) < 0 ||
-        connect(udp, (struct sockaddr *)&peer, sizeof(peer)) < 0 ||
-        fcntl(udp, F_SETFL, O_NONBLOCK) < 0) goto done;
+    udp = net_open_udp(&local, &peer);
+    if (udp < 0) goto done;
     bench_status("UDP: PC -> 3DS");
     failure = "UDP receive failed";
     if (!udp_receive(tcp, udp, cookie)) goto done;
@@ -281,7 +338,7 @@ done:
     if (failure && !cancelled) bench_error("network", failure);
 }
 
-void bench_network(void)
+static void start_network(bool automatic)
 {
     cancelled = false;
     next_check = 0;
@@ -289,7 +346,7 @@ void bench_network(void)
 #ifdef BENCH_HOST
     local.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     local.sin_port = 0; // Host tests use an ephemeral TCP port.
-    session(local);
+    session(local, automatic);
 #else
     void *soc = memalign(0x1000, 1024 * 1024);
     if (!soc || R_FAILED(socInit(soc, 1024 * 1024))) {
@@ -301,8 +358,19 @@ void bench_network(void)
     if (!local.sin_addr.s_addr || local.sin_addr.s_addr == UINT32_MAX)
         bench_error("network", "Check Wi-Fi connection");
     else
-        session(local);
+        session(local, automatic);
     socExit();
     free(soc);
 #endif
+}
+
+
+void bench_network(void)
+{
+    start_network(false);
+}
+
+void bench_suite(void)
+{
+    start_network(true);
 }

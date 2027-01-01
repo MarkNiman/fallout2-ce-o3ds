@@ -15,12 +15,12 @@
 #endif
 #define OUTPUT_DIR "sdmc:/3ds/o3ds-bench"
 
-enum Mode { LOCAL, CPU, MEMORY, STORAGE, GRAPHICS, NETWORK, PROBED, BATTERY, NUM_MODES };
+enum Mode { AUTO_NET, LOCAL, CPU, MEMORY, STORAGE, GRAPHICS, NETWORK, PROBED, BATTERY, NUM_MODES };
 static const char *const ids[] = {
-    "local", "cpu", "memory", "storage", "graphics", "network", "network_probe", "battery"
+    "suite", "local", "cpu", "memory", "storage", "graphics", "network", "network_probe", "battery"
 };
 static const char *const labels[] = {
-    "Local suite (CPU/RAM/SD/GPU)", "ARM11 integer + float", "Memory copy",
+    "Auto Wi-Fi suite", "Local suite (CPU/RAM/SD/GPU)", "ARM11 integer + float", "Memory copy",
     "SD write + verify (4 MiB)", "PICA200 mono + stereo", "Network TCP + UDP",
     "Network + CPU estimate", "Battery log (up to 10 min)"
 };
@@ -86,9 +86,19 @@ static void present(void)
     gfxScreenSwapBuffers(GFX_BOTTOM, false);
 }
 
+void bench_trial(const SuiteTrial *trial)
+{
+    if (run.trial_count < SUITE_LIMIT) run.trials[run.trial_count++] = *trial;
+    else run.truncated = true;
+}
+
 void bench_status(const char *message)
 {
-    bench_poll_power();
+    // Keep two slots free for end-of-run readings on long automatic runs.
+    if (strcmp(run.mode, "suite") != 0 ||
+        (run.samples < 126 && (!run.samples ||
+         bench_now() - started - run.power[run.samples - 1].time_s >= 5)))
+        bench_poll_power();
     printf("\x1b[2J\x1b[1;1HOld 3DS Lab  /  %s\n\n%s\n\n", run.mode, message);
     printf("B: cancel    Keep the lid open\n");
     present();
@@ -195,6 +205,7 @@ static void execute(enum Mode mode)
     }
     if ((mode == LOCAL || mode == STORAGE) && !run.cancelled) bench_storage(OUTPUT_DIR);
     if ((mode == LOCAL || mode == GRAPHICS) && !run.cancelled) bench_graphics();
+    if (mode == AUTO_NET) bench_suite();
     if (mode == NETWORK || mode == PROBED) {
         if (mode == NETWORK || probe_calibrate()) bench_network();
         probe_close();
@@ -225,15 +236,19 @@ int main(void)
         if (R_SUCCEEDED(CFGU_GetSystemModel(&model))) model_id = model;
         cfguExit();
     }
-    int selected = LOCAL;
+    int selected = AUTO_NET;
     bool repaint = true;
     while (!exiting && aptMainLoop()) {
         if (repaint) {
-            printf("\x1b[2J\x1b[1;1HOLD 3DS LAB   /   %.12s\n\n", BENCH_BUILD);
+            printf("\x1b[2J\x1b[1;1HOLD 3DS LAB v0.2  /  %.12s\n\n", BENCH_BUILD);
             for (int i = 0; i < NUM_MODES; ++i)
                 printf("%c %s\n", selected == i ? '>' : ' ', labels[i]);
             printf("\nUp/down: select     A: start\nB: cancel test      START: exit\n\n");
-            if (selected == NETWORK || selected == PROBED) {
+            if (selected == AUTO_NET) {
+                printf("One start for the entire series.\nTrusted LAN only. After A, on PC:\n");
+                printf("py -3 suite.py <console-IP>\n");
+                printf("Add --quick for a short check.\n");
+            } else if (selected == NETWORK || selected == PROBED) {
                 printf("Trusted LAN only. After A, on PC:\npy -3 network.py <console-IP>\n");
                 if (selected == PROBED) printf("Probe uses spare core 0 cycles.\n");
             } else if (selected == GRAPHICS || selected == LOCAL) {

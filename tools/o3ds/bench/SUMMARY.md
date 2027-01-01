@@ -1,5 +1,7 @@
 # Compare runs on the PC
 
+For v0.2 automatic sessions, use the [PC CSV files](SUITE-PC.md) to compare individual UDP trials. The JSON stores each row in `trials` in the order defined by `trial_fields`. This summary reads the top-level metrics only.
+
 Copy the console's `run-*.json` files into a local `results` folder. In the
 extracted ZIP, use `py -3 summary.py`. From the source benchmark directory
 run the following in PowerShell with Python 3.
