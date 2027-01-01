@@ -1,0 +1,47 @@
+name: Old 3DS hardware benchmark
+
+on:
+  push:
+    branches: ['o3ds/**']
+    paths:
+      - 'tools/o3ds/bench/**'
+      - '.github/workflows/o3ds-bench.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run host checks
+        run: bash tools/o3ds/bench/test-host.sh
+      - name: Build standalone 3DSX with devkitARM
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src/tools/o3ds/bench \
+            devkitpro/devkitarm:latest make BUILD_ID="$GITHUB_SHA"
+      - name: Package console app, LAN peer and documentation
+        working-directory: tools/o3ds/bench
+        run: |
+          mkdir -p package
+          cp build/o3ds-bench.3dsx host/*.py *.md package/
+          cd package
+          test "$(head -c4 o3ds-bench.3dsx)" = 3DSX
+          echo "$GITHUB_SHA" > BUILD.txt
+          sha256sum *.3dsx *.py *.md BUILD.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: o3ds-bench
+          path: tools/o3ds/bench/package/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: o3ds-bench-debug
+          path: tools/o3ds/bench/build/o3ds-bench.elf
+          if-no-files-found: error
