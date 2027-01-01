@@ -6,7 +6,8 @@
 #include "probe.h"
 
 static Thread worker;
-static atomic_bool quit;
+static LightEvent wake;
+static atomic_bool quit, measuring;
 static atomic_uint count;
 static double start, baseline;
 static unsigned first;
@@ -16,8 +17,11 @@ static void idle_counter(void *unused)
     (void)unused;
     unsigned n = 0;
     while (!atomic_load_explicit(&quit, memory_order_relaxed)) {
-        // One writer. No locks or I/O in the sampling loop.
-        atomic_store_explicit(&count, ++n, memory_order_relaxed);
+        // Spend no spare CPU time while waiting for the PC or between tests.
+        LightEvent_Wait(&wake);
+        while (atomic_load_explicit(&measuring, memory_order_relaxed) &&
+               !atomic_load_explicit(&quit, memory_order_relaxed))
+            atomic_store_explicit(&count, ++n, memory_order_relaxed);
     }
 }
 
@@ -25,6 +29,7 @@ void probe_close(void)
 {
     if (!worker) return;
     atomic_store(&quit, true);
+    LightEvent_Signal(&wake);
     threadJoin(worker, UINT64_MAX);
     threadFree(worker);
     worker = NULL;
@@ -36,18 +41,23 @@ void bench_probe_start(void)
     if (!worker) return;
     first = atomic_load(&count);
     start = bench_now();
+    atomic_store(&measuring, true);
+    LightEvent_Signal(&wake);
 }
 
 static double rate(void)
 {
     double elapsed = bench_now() - start;
     unsigned delta = atomic_load(&count) - first;
+    atomic_store(&measuring, false);
     return elapsed > 0 ? delta / elapsed : 0;
 }
 
 bool probe_calibrate(void)
 {
     bench_status("Calibrating core 0 idle probe...");
+    LightEvent_Init(&wake, RESET_ONESHOT);
+    atomic_store(&measuring, false);
     atomic_store(&quit, false);
     atomic_store(&count, 0);
     worker = threadCreate(idle_counter, NULL, 8192, 0x3f, 0, false);

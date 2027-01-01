@@ -62,3 +62,19 @@ For a local protocol check on Linux run
 `python3 -B tools/o3ds/bench/tests/test_network.py`. The tests compile the
 C transport with shortened payloads, a loopback-only ephemeral listener and
 no 3DS service calls. Their speeds say nothing about console performance.
+
+## Optional core 0 probe
+
+For **Network + CPU estimate**, a thread at priority 0x3f counts iterations
+on application core 0 during a 750 ms idle calibration and each transfer.
+It waits on an event between phases. Each `*_busy_est` equals
+`100 * max(0, 1 - phase_iterations_per_second / probe.idle_rate)`.
+The transmit TCP probe ends when the 3DS finishes passing bytes to its
+socket. TCP throughput uses the receiver time instead. Both UDP probes
+include pacing or waiting, including any receive grace period.
+
+This estimates lost scheduling time on one core. System work, frequency
+changes, cache effects and the worker itself can affect it. It gives
+neither total CPU utilization nor utilization attributable solely to Wi-Fi.
+Always collect a plain network baseline first. If calibration fails the
+probe run is marked incomplete and the plain test remains available.

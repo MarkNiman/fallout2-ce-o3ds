@@ -1,4 +1,5 @@
 #include <3ds.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -28,6 +29,14 @@ static Report run;
 static double started;
 static bool exiting, ptm_ok;
 static int model_id = -1;
+static atomic_bool interrupted;
+
+static void on_apt_event(APT_HookType event, void *unused)
+{
+    (void)unused;
+    if (event == APTHOOK_ONSUSPEND || event == APTHOOK_ONSLEEP)
+        atomic_store(&interrupted, true);
+}
 
 double bench_now(void)
 {
@@ -39,7 +48,8 @@ bool bench_cancelled(void)
     if (!run.cancelled) {
         if (!aptMainLoop()) exiting = true;
         hidScanInput();
-        if (exiting || (hidKeysHeld() & (KEY_B | KEY_START))) run.cancelled = true;
+        if (exiting || atomic_load(&interrupted) || (hidKeysHeld() & (KEY_B | KEY_START)))
+            run.cancelled = true;
     }
     return run.cancelled;
 }
@@ -122,7 +132,17 @@ static void battery(void)
         }
     }
 done:
+    bench_poll_power();
     bench_metric("battery.elapsed", bench_now() - started, "s");
+    const PowerSample *first = run.power, *last = &run.power[run.samples - 1];
+    if (first->percent256 >= 0 && last->percent256 >= 0)
+        bench_metric("battery.delta", (last->percent256 - first->percent256) / 256.0, "pp");
+    if (first->millivolts >= 0 && last->millivolts >= 0)
+        bench_metric("battery.delta_mv", last->millivolts - first->millivolts, "mV");
+    int peak = -999;
+    for (unsigned i = 0; i < run.samples; ++i)
+        if (run.power[i].temperature > peak) peak = run.power[i].temperature;
+    if (peak != -999) bench_metric("battery.peak_pcb", peak, "C");
 }
 
 static void results(const char *saved)
@@ -160,6 +180,7 @@ static void results(const char *saved)
 static void execute(enum Mode mode)
 {
     memset(&run, 0, sizeof run);
+    atomic_store(&interrupted, false);
     run.mode = ids[mode];
     run.build = BENCH_BUILD;
     run.model = model_id;
@@ -179,7 +200,11 @@ static void execute(enum Mode mode)
         probe_close();
     }
     if (mode == BATTERY) battery();
-    bench_poll_power();
+    else bench_poll_power();
+    if (atomic_load(&interrupted)) {
+        run.cancelled = true;
+        bench_error("system", "Sleep or HOME interrupted test");
+    }
     run.duration = bench_now() - started;
     char path[128];
     bool saved = save_report(&run, OUTPUT_DIR, osGetTime(), path, sizeof path);
@@ -190,6 +215,8 @@ int main(void)
 {
     gfxInitDefault();
     consoleInit(GFX_BOTTOM, NULL);
+    aptHookCookie hook;
+    aptHook(&hook, on_apt_event, NULL);
     mkdir("sdmc:/3ds", 0777);
     mkdir(OUTPUT_DIR, 0777);
     ptm_ok = R_SUCCEEDED(ptmuInit());
@@ -228,6 +255,7 @@ int main(void)
             repaint = true;
         }
     }
+    aptUnhook(&hook);
     if (ptm_ok) ptmuExit();
     gfxExit();
     return 0;

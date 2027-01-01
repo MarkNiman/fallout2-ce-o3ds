@@ -2,6 +2,7 @@
 #include <3ds.h>
 #include <citro2d.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "bench.h"
 #include "graphics.h"
@@ -169,4 +170,11 @@ void bench_graphics(void)
     C2D_Fini();
     C3D_Fini();
     gfxSet3D(false);
+    // Present a mono framebuffer so the last stereo pair does not persist
+    // on the top screen during subsequent runs (e.g. the battery log).
+    u16 width, height;
+    u8 *frame = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &width, &height);
+    memset(frame, 0, (size_t)width * height * gspGetBytesPerPixel(gfxGetScreenFormat(GFX_TOP)));
+    gfxFlushBuffers();
+    gfxScreenSwapBuffers(GFX_TOP, false);
 }

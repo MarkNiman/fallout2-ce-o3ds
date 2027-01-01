@@ -4,6 +4,14 @@ Target: Old Nintendo 3DS XL/LL (SPR-001). Experimental non-commercial port
 modifications only; no original game data is included in tool outputs.
 Use a legally obtained copy of Fallout 2. The existing port's license applies.
 
+## Standalone hardware benchmark
+
+[Old 3DS Lab](../tools/o3ds/bench/README.md) runs without game assets or
+SDL2. Use it on the target LL/XL for CPU, memory, SD, PICA200 stereo,
+network and battery measurements. The separate **Old 3DS hardware benchmark**
+workflow produces the Homebrew Launcher app and the Python tools for Windows.
+Use the game's own traces to validate optimization decisions.
+
 ## Build and test
 
 From a Linux host with Git, Docker and sufficient free disk space:

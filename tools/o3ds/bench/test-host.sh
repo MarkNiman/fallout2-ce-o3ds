@@ -12,9 +12,14 @@ python3 -B - "$work" <<'PY'
 from pathlib import Path
 import json
 import sys
+sys.path.insert(0, "host")
+import lab
+import summary
 files = sorted(Path(sys.argv[1]).glob("*.json"))
 assert len(files) == 3
 ok, bad, cancelled = [json.loads(p.read_text()) for p in files]
+assert all(lab.report_ok(d) for d in (ok, bad, cancelled))
+assert summary.load_report(files[0])[0] == ("host", "local", "unknown")
 assert ok["schema"] == 1 and ok["model_id"] is None and ok["status"] == "ok"
 assert ok["metrics"]["cpu.int32"] == {"value": 123.5, "unit": "Miter/s"}
 assert ok["power"][0]["pcb_C"] is None and ok["power"][0]["charging"] is None

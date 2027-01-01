@@ -1,7 +1,8 @@
 # Compare runs on the PC
 
-Copy the console's `run-*.json` files into a local `results` folder. From the
-benchmark directory run the following in PowerShell with Python 3.
+Copy the console's `run-*.json` files into a local `results` folder. In the
+extracted ZIP, use `py -3 summary.py`. From the source benchmark directory
+run the following in PowerShell with Python 3.
 
 ```powershell
 py -3 host/summary.py
