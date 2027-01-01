@@ -2,8 +2,10 @@
 import argparse
 from collections import deque
 import ipaddress
+from itertools import count
 import re
 import select
+import signal
 import socket
 import socketserver
 import sys
@@ -16,6 +18,7 @@ DOWN_BUFFER = 4 * 1024 * 1024
 MAX_HEADER = 65536
 MAX_BODY = 1024 * 1024
 IDLE = 90
+STREAM_IDS = count(1)
 HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*erista\.me")
 FIELD = re.compile(rb"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 HOP = {b'connection', b'proxy-connection', b'keep-alive', b'proxy-authorization',
@@ -123,7 +126,7 @@ def connect_upstream(host, port):
     raise OSError("no upstream")
 
 
-def transfer(client, server, tunnel):
+def transfer(client, server, tunnel, stream=0):
     # Buffers are indexed by destination. Limit read-ahead even if the SD stalls.
     for sock in (client, server):
         sock.setblocking(False)
@@ -132,7 +135,7 @@ def transfer(client, server, tunnel):
     queued = {client: 0, server: 0}
     limit = {client: DOWN_BUFFER, server: 4 * CHUNK}
     sources = {server, client} if tunnel else {server}
-    sent = 0
+    sent = previous = 0
     started = tick = last_io = time.monotonic()
     while server in sources or pending[client]:
         readers = [sock for sock in sources
@@ -174,10 +177,14 @@ def transfer(client, server, tunnel):
                     server.shutdown(socket.SHUT_WR)
             else:
                 queue[0] = queue[0][count:]
-        if now - tick >= 5 and sent:
-            print(f"PC -> 3DS socket: {sent / 1048576:.1f} MiB, "
+        if now - tick >= 5:
+            elapsed = now - tick
+            speed = (sent - previous) / elapsed / 1024
+            print(f"[{stream}] PC -> 3DS: {sent / 1048576:.2f} MiB, "
+                  f"last {elapsed:.1f}s {speed:.1f} KiB/s, "
                   f"avg {sent / (now-started) / 1024:.0f} KiB/s, "
                   f"queued {queued[client] / 1024:.0f} KiB", flush=True)
+            previous = sent
             tick = now
     return sent
 
@@ -206,16 +213,18 @@ def serve_client(client, addr, console_ip):
         print("Origin connection failed. Check DNS and Internet on PC.", flush=True)
         return reject(client, b'502 Bad Gateway')
     with upstream:
-        print("3DS connected via", "HTTPS tunnel" if port == 443 else "HTTP", flush=True)
+        stream = next(STREAM_IDS)
+        print(f"[{stream}] 3DS connected via", "HTTPS tunnel" if port == 443 else "HTTP", flush=True)
         try:
             upstream.settimeout(15)
             if port == 443:
                 client.sendall(b'HTTP/1.1 200 Connection Established\r\n\r\n')
             if initial:
                 upstream.sendall(initial)
-            transfer(client, upstream, port == 443)
+            sent = transfer(client, upstream, port == 443, stream)
+            print(f"[{stream}] Closed. Sent {sent / 1024:.1f} KiB to 3DS socket.", flush=True)
         except OSError:
-            print("Stream interrupted or idle.", flush=True)
+            print(f"[{stream}] Stream interrupted or idle.", flush=True)
 
 
 class Handler(socketserver.BaseRequestHandler):
@@ -273,29 +282,115 @@ def local_address(console_ip):
     return host
 
 
+def stop_key():
+    if sys.platform == "win32":
+        import msvcrt
+        if not msvcrt.kbhit():
+            return False
+        key = msvcrt.getwch()
+        if key in ("\x00", "\xe0"):
+            msvcrt.getwch()  # discard the scan code of a special key
+            return False
+        return key.lower() in ("q", "й")
+    if not select.select([sys.stdin], [], [], 0)[0]:
+        return False
+    line = sys.stdin.readline()
+    return not line or line.strip().lower() in ("q", "й")
+
+
+class Guard:
+    """Only intercept SIGINT in interactive, opt-in mode. Log outside the handler."""
+
+    def __init__(self):
+        self.count = self.reported = 0
+        self.started = time.monotonic()
+        self.log_ok = True
+
+    def on_interrupt(self, signum, frame):
+        self.count += 1
+
+    def event(self, text):
+        timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+        line = f"{timestamp} +{time.monotonic() - self.started:.1f}s {text}"
+        if self.log_ok:
+            try:
+                with open("relay-events.log", "a", encoding="utf-8") as log:
+                    print(line, file=log)
+            except OSError:
+                self.log_ok = False
+                print("Cannot write relay-events.log. Console output only.", flush=True)
+        print(line, flush=True)
+
+    def serve(self, server):
+        server.timeout = 0.25
+        self.event(f"LISTENING on port {server.server_address[1]} (guard). Press Q to stop."
+                   + ("" if sys.platform == "win32" else " Confirm with Enter."))
+        next_check = time.monotonic() + 5
+        while True:
+            if self.count != self.reported:
+                self.reported = self.count
+                self.event(f"SIGINT received (total {self.reported}). Still running. Q to stop.")
+            if stop_key():
+                self.event("Stopped by Q or terminal EOF. Restore the original 3hs proxy.")
+                return
+            server.handle_request()
+            now = time.monotonic()
+            if now >= next_check:
+                print(f"LISTENING | uptime {int(now - self.started)} s | SIGINT {self.count}",
+                      flush=True)
+                next_check = now + 30
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("console", help="3DS private IPv4 address, e.g. 192.168.50.22")
     parser.add_argument("--port", type=int, default=8088, help="PC listening port (default: 8088)")
+    parser.add_argument("--guard", action="store_true",
+                        help="interactive mode: log SIGINT and keep listening. Q to stop.")
     args = parser.parse_args(argv)
     if not 1024 <= args.port <= 65535:
         parser.error("Use a port between 1024 and 65535.")
+    if args.guard and not (sys.stdin and sys.stdin.isatty()):
+        parser.error("--guard needs an interactive terminal. Run in a normal PowerShell window.")
+    guard = Guard() if args.guard else None
+    if guard:
+        previous = signal.signal(signal.SIGINT, guard.on_interrupt)
     try:
+        if guard:
+            guard.event(f"Starting guard on {sys.platform}, Python {sys.version.split()[0]}")
         console = lan_ip(args.console)
         host = local_address(console)
         with Relay((host, args.port), console) as server:
             print(f"3hs custom proxy for {console} only. Use a trusted home network.")
             print(f"Host: {host}    Port: {args.port}")
             print("Leave user/password empty. Keep this window open.")
-            print("Restore the old proxy setting in 3hs before pressing Ctrl+C here.", flush=True)
-            server.serve_forever(poll_interval=0.25)
+            if guard:
+                guard.serve(server)
+            else:
+                print("Restore the old proxy setting in 3hs before pressing Ctrl+C here.", flush=True)
+                server.serve_forever(poll_interval=0.25)
     except ValueError as error:
+        if guard:
+            guard.event("Stopped: invalid network configuration or input.")
         parser.error(str(error))
     except OSError as error:
-        print(f"Cannot start relay ({error}). Check the PC's LAN route and port.", file=sys.stderr)
+        if guard:
+            guard.event(f"Stopped: {type(error).__name__}, errno={error.errno}, "
+                        f"winerror={getattr(error, 'winerror', None)}")
+        print(f"Relay error ({error}). Check the PC's LAN route and port.", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Stopped. Restore the original proxy setting in 3hs.")
+        if guard:
+            guard.event(f"Stopped: KeyboardInterrupt. Recorded SIGINT count: {guard.count}.")
+            return 130
+        print("Stopped (KeyboardInterrupt). Restore the original proxy setting in 3hs.")
+    except Exception as error:
+        if guard:
+            guard.event(f"Stopped: {type(error).__name__}. See console for details.")
+        raise
+    finally:
+        if guard:
+            signal.signal(signal.SIGINT, previous)
     return 0
 
 

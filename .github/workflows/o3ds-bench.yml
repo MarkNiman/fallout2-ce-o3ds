@@ -51,3 +51,18 @@ jobs:
           name: o3ds-bench-debug
           path: tools/o3ds/bench/build/o3ds-bench.elf
           if-no-files-found: error
+
+  relay-windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run proxy tests on Windows
+        working-directory: tools/o3ds/bench
+        shell: powershell
+        run: |
+          python -B host/relay.py --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s tests -p "test_relay*.py" -v
