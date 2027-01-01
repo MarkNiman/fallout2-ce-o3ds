@@ -1,5 +1,7 @@
 #include "audio_engine.h"
 
+// Modified in the personal-use Old 3DS optimization fork.
+
 #include <string.h>
 
 #include <mutex>
@@ -7,7 +9,9 @@
 #include <SDL.h>
 
 #ifdef __3DS__
+#include <cstdio>
 #include "3ds.h"
+#include "o3ds_audio_fast_mix.h"
 #include "platform/ctr/ctr_mod_profiles.h"
 
 struct LightLockGuard {
@@ -52,6 +56,10 @@ extern bool gProgramIsActive;
 static bool soundBufferIsValid(int soundBufferIndex);
 static void audioEngineMixin(void* userData, Uint8* stream, int length);
 
+#ifdef __3DS__
+// Compatibility switch is read once before the callback starts.
+static bool gO3dsAudioFastMix = false;
+#endif
 static SDL_AudioSpec gAudioEngineSpec;
 static SDL_AudioDeviceID gAudioEngineDeviceId = 0;
 static AudioEngineSoundBuffer gAudioEngineSoundBuffers[AUDIO_ENGINE_SOUND_BUFFERS];
@@ -83,6 +91,24 @@ static void audioEngineMixin(void* userData, Uint8* stream, int length)
 #endif
 
         if (soundBuffer->active && soundBuffer->playing) {
+#ifdef __3DS__
+            // Preserve the legacy converter for rate conversion, unsupported
+            // output formats and non-frame-aligned cursors/buffers.
+            if (gO3dsAudioFastMix && gAudioEngineSpec.format == AUDIO_S16
+                && gAudioEngineSpec.channels == 2
+                && soundBuffer->rate == gAudioEngineSpec.freq
+                && o3ds_audio::canMix(soundBuffer->bitsPerSample,
+                    soundBuffer->channels, soundBuffer->size, soundBuffer->pos, length)) {
+                o3ds_audio::mixSameRateS16Stereo(
+                    static_cast<const Uint8*>(soundBuffer->data), soundBuffer->size,
+                    soundBuffer->bitsPerSample, soundBuffer->channels,
+                    soundBuffer->pos, soundBuffer->playing, soundBuffer->looping,
+                    stream, length, [soundBuffer](Uint8* dst, const Uint8* src, int bytes) {
+                        SDL_MixAudioFormat(dst, src, AUDIO_S16, bytes, soundBuffer->volume);
+                    });
+                continue;
+            }
+#endif
             int srcFrameSize = soundBuffer->bitsPerSample / 8 * soundBuffer->channels;
 
             unsigned char buffer[1024];
@@ -158,6 +184,19 @@ bool audioEngineInit()
         return false;
     }
 
+#ifdef __3DS__
+    FILE* compatibilityFlag = fopen("sdmc:/3ds/fallout2/o3ds-audio-compat.flag", "rb");
+    gO3dsAudioFastMix = compatibilityFlag == nullptr;
+    if (compatibilityFlag != nullptr) fclose(compatibilityFlag);
+    char audioStage[160];
+    snprintf(audioStage, sizeof(audioStage),
+        "O3DS audio: %s, %d Hz, format=0x%04x, channels=%u, samples=%u",
+        gO3dsAudioFastMix ? "fast mix enabled (eligible voices only)" : "legacy mixer",
+        gAudioEngineSpec.freq, static_cast<unsigned int>(gAudioEngineSpec.format),
+        static_cast<unsigned int>(gAudioEngineSpec.channels),
+        static_cast<unsigned int>(gAudioEngineSpec.samples));
+    ctrModProfileStage(audioStage);
+#endif
     SDL_PauseAudioDevice(gAudioEngineDeviceId, 0);
 
     return true;

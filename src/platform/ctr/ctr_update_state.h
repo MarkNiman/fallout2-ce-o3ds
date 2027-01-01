@@ -7,6 +7,11 @@
 #include <utility>
 #include "ctr_update_core.h"
 namespace fallout { namespace ctr_update {
+#ifndef CTR_UPDATE_DISABLED
+#define CTR_UPDATE_DISABLED 0
+#endif
+inline constexpr bool UpdatesDisabled=CTR_UPDATE_DISABLED != 0;
+inline constexpr const char* DisabledStatus="Updates disabled in O3DS test build";
 inline constexpr const char* Directory="sdmc:/3ds/fallout2/updates";
 inline constexpr const char* PublicManifest="https://raw.githubusercontent.com/Nookitlicious/fallout2-ce-3ds/mod-support/docs/update-manifest.txt";
 inline std::string configuredTest(){
@@ -26,6 +31,7 @@ struct PublicNetwork {
     ~PublicNetwork(){if(curl)curl_global_cleanup();if(soc)socExit();if(buffer)free(buffer);}
 };
 template<class Sink,class Tick> bool transfer(std::string url,bool local,unsigned limit,Sink sink,Tick tick,std::string& error){
+    if(UpdatesDisabled){error=DisabledStatus;return false;}
     if(!local){
         if(!tick(0)){error="Cancelled";return false;}
         PublicNetwork network;if(!network.init()){error="Network service unavailable";return false;}
@@ -46,6 +52,7 @@ template<class Sink,class Tick> bool transfer(std::string url,bool local,unsigne
 }
 inline bool exists(const std::string& p){struct stat st{};return stat(p.c_str(),&st)==0;}
 template<class Tick> bool download(const Manifest& m,bool cia,const std::string& base,Tick tick,std::string& status){
+    if(UpdatesDisabled){status=DisabledStatus;return false;}
     const Asset& a=cia?m.cia:m.homebrew;const std::string name=cia?"fallout2-ce.cia":"fallout2-ce.3dsx";
     mkdir(Directory,0777);const std::string path=std::string(Directory)+"/"+m.tag+"-"+name,part=path+".part";
     if(exists(path)){status="Already staged; remove via FBI to retry";return false;}
@@ -69,7 +76,7 @@ inline LanRequest checkRequest;
 inline std::string checkData;
 inline bool checkInProgress(){return checkRequest.active();}
 inline constexpr const char* Cache="sdmc:/3ds/fallout2/updates/notice.txt";
-inline bool available(){return initialized&&currentFeed.manifest.build>Build;}
+inline bool available(){return !UpdatesDisabled&&initialized&&currentFeed.manifest.build>Build;}
 inline void loadNotice(){
     FILE* f=std::fopen(Cache,"rb");if(!f)return;
     char buf[FeedLimit+128];size_t n=std::fread(buf,1,sizeof(buf),f);bool complete=std::feof(f)&&!std::ferror(f);std::fclose(f);
@@ -83,7 +90,7 @@ inline void saveNotice(const std::string& raw){
     bool ok=std::fwrite(data.data(),1,data.size(),f)==data.size();if(std::fclose(f)!=0)ok=false;
     if(ok){std::remove(Cache);if(std::rename(tmp.c_str(),Cache)!=0)std::remove(tmp.c_str());}else std::remove(tmp.c_str());
 }
-inline void initChannel(){if(initialized)return;currentBase=configuredTest();initialized=true;if(currentBase!="invalid")loadNotice();}
+inline void initChannel(){if(initialized)return;initialized=true;if(UpdatesDisabled){checkStatus=DisabledStatus;return;}currentBase=configuredTest();if(currentBase!="invalid")loadNotice();}
 inline bool pollCheck(){
     if(!checkRequest.active())return false;
     checkRequest.step(osGetTime(),[](const unsigned char* p,unsigned n){checkData.append(reinterpret_cast<const char*>(p),n);return true;});
@@ -96,7 +103,7 @@ inline bool pollCheck(){
     checkData.clear();return true;
 }
 inline void startCheck(){
-    initChannel();if(checkRequest.active())return;
+    initChannel();if(UpdatesDisabled||checkRequest.active())return;
     fresh=false;
     if(currentBase=="invalid"){checkStatus="Invalid updater-test.txt";return;}
     if(currentBase.empty()){checkStatus="Press CHECK to contact GitHub";return;}
@@ -104,7 +111,7 @@ inline void startCheck(){
     if(!checkRequest.start(currentBase+"/update-manifest.txt",FeedLimit,osGetTime(),8000))checkStatus=checkRequest.error;
 }
 template<class Tick> void checkPublic(Tick tick){
-    initChannel();if(!currentBase.empty())return;
+    initChannel();if(UpdatesDisabled||!currentBase.empty())return;
     fresh=false;std::string raw,error;Feed next;checkStatus="Checking GitHub... B: cancel";
     const bool ok=transfer(PublicManifest,false,FeedLimit,[&](const unsigned char* p,unsigned n){raw.append(reinterpret_cast<const char*>(p),n);return true;},tick,error);
     if(ok&&parseFeed(raw,next)){
@@ -117,3 +124,4 @@ inline void shutdown(){checkRequest.cancel();checkData.clear();}
 
 }}
 #endif
+

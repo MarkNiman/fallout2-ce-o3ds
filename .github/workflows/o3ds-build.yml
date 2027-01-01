@@ -1,0 +1,34 @@
+name: Old 3DS test build
+
+on:
+  push:
+    branches: ['o3ds/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host test dependencies
+        run: sudo apt-get update && sudo apt-get install -y g++ zlib1g-dev libsdl2-2.0-0
+      - name: Test
+        run: bash tools/o3ds/test-host.sh
+  o3ds:
+    needs: host-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build from isolated snapshot
+        run: O3DS_JOBS=2 bash tools/o3ds/build.sh --docker
+      - name: Upload experimental build (not a public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: fallout2-o3ds-${{ github.sha }}
+          path: o3ds-artifacts/${{ github.sha }}/
+          if-no-files-found: error
+          retention-days: 14

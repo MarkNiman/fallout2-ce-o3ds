@@ -1,5 +1,9 @@
 # Fallout 2 Community Edition — 3DS Enhanced
 
+> **Developer toolkit:** [build, transfer, profiling, tests and crash diagnosis](docs/o3ds-toolkit.md). Use the isolated test build, not upstream release links below.
+
+> **Modified non-commercial personal-use fork (MarkNiman / Old 3DS optimization).** The upstream text below describes the Nookitlicious baseline, not validation or releases of this fork. New work targets SPR-001 Old 3DS XL/LL, preserves upstream licensing and uses legally obtained game data separately. See [the Old 3DS optimization roadmap and test protocol](docs/o3ds-optimization.md). Do not use the upstream updater with experimental fork builds.
+
 An unofficial enhanced fork of [MrHuu's Nintendo 3DS port](https://github.com/MrHuu/fallout2-ce-3ds) of [Fallout 2 Community Edition](https://github.com/alexbatalov/fallout2-ce). Focused on Old Nintendo 3DS performance, dual-screen layouts, touch controls and experimental mod compatibility while retaining original Fallout 2 gameplay.
 
 **Current release: V3.0 Beta 1** — pre-release. [Release downloads (CIA and 3DSX)](https://github.com/Nookitlicious/fallout2-ce-3ds/releases).

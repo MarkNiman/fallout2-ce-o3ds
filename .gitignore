@@ -400,3 +400,9 @@ CMakeUserPresets.json
 *.o
 *.dmp
 /romfs/gfx/*.t3x
+
+# Isolated Old 3DS test builds and local performance logs.
+/o3ds-artifacts/
+/o3ds-dist/
+/o3ds-profiles/
+
