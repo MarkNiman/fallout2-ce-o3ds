@@ -96,6 +96,13 @@ timings in a later patch. Do not infer display FPS from loop counts alone.
 | O3DS-005 | Incremental art cache and static floor cache | Planned |
 | O3DS-006 | Stateful ACM decoder and measured storage improvements | Planned |
 | O3DS-007 | A/B compiler flags, memory budgets and regressions | Planned |
+| O3DS-008 | Native stereoscopic 2.5D on the top display (shared atlas, single simulation) | Planned; design reviewed, hardware pending |
+
+**O3DS-008:** [stereoscopic rendering design and staged acceptance plan](o3ds-stereoscopic-3d.md).
+Prototype only after the performance baseline (000) and corrected GPU profiling
+(003). Keep 2D as the default; meaningful scene depth is a separate gate from
+successful dual-eye output. Coordinate with texture-region (004) and floor-cache
+(005) work to avoid duplicate conversions/uploads or competing cache changes.
 
 Acceptance is device-measured performance without audio, gameplay, graphics,
 input or save regressions. No promise of 30 FPS until tested.
